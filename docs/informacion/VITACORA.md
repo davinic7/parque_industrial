@@ -189,7 +189,7 @@ mysql -u root -p < database/parque_industrial_v2.sql
 - `config/database.sql` — schema antiguo/draft, no usar
 
 ### Prioridad BAJA (mejoras visuales y limpieza)
-- [ ] Eliminar `config/database.sql` (obsoleto)
+- [x] Eliminar `config/database.sql` (ya no existe)
 - [ ] Eliminar o mover `assets/css/estilos.css`
 - [ ] Revisar `test_pantanillo.js` — determinar si los tests son útiles o están desactualizados
 - [ ] Revisar `.gitignore` para asegurar que `.env` y `logs/` estén excluidos
@@ -314,5 +314,55 @@ mysql -u root -p < database/parque_industrial_v2.sql
 **Próximo paso**: Probar flujos completos (crear empresa, formularios, publicaciones, banners) + dar lista de funciones a corregir/implementar.
 
 ---
+
+---
+
+## SESIÓN 4 — 2026-06-05
+**Panel empresa: onboarding, formularios, métricas y comunicaciones**
+
+### Bugs corregidos esta sesión
+
+#### BUG CRÍTICO — `perfil.php`: el UPDATE nunca ejecutaba
+- **Archivo**: `public/empresa/perfil.php` líneas 63-105
+- **Problema**: El bloque `UPDATE empresas SET...` estaba dentro del `else` de `if (empty($field_errors))`, es decir, solo corría cuando HAY errores de validación — y dentro de ese else chequeaba `if (empty($field_errors))` que nunca podía ser verdadero.
+- **Efecto**: Los cambios de perfil nunca se guardaban en la BD. Sin mensaje de éxito visible.
+- **Fix**: Movido el bloque UPDATE fuera del if/else, con su propio `if (empty($field_errors))`.
+
+#### BUG MENOR — `dashboard.php`: campo `ubicacion` inexistente en cálculo de perfil
+- **Archivo**: `public/empresa/dashboard.php` línea 25
+- **Problema**: `$campos_perfil` incluía `'ubicacion'` pero la columna en la tabla `empresas` que llena el formulario se llama `'direccion'`. El campo `ubicacion` lo setea el ministerio (zona del parque), no la empresa desde su perfil.
+- **Efecto**: El % de perfil completo siempre era 1 punto más bajo de lo real.
+- **Fix**: Cambiado `'ubicacion'` → `'direccion'` en el array `$campos_perfil`.
+
+### Estado de bugs históricos del VITACORA (verificado 2026-06-05)
+Todos los bugs de sesiones anteriores confirmados resueltos en la BD actual:
+- ✅ banners_home: tabla existe, código correcto, tabla vacía (carrusel vacío = normal)
+- ✅ Duplicados rubros: 23 rubros, sin duplicados
+- ✅ Duplicados empresas: 2 registros, sin duplicados
+- ✅ token_expira: columna correcta en usuarios, auth.php la usa bien
+- ✅ Tablas faltantes: login_attempts, password_reset_requests, notificaciones — todas existen
+- ✅ config/database.sql: eliminado (ya no existe)
+
+### Funcionalidades nuevas implementadas
+
+#### Onboarding empresa
+- Card "Primeros pasos" en dashboard con checklist (perfil + formulario de presentación)
+- Se oculta sola cuando ambos pasos están completos
+- Link "Presentación" en sidebar (aparece solo si el ministerio creó ese formulario dinámico)
+
+#### Historial de formularios dinámicos
+- Nueva sección "Formularios del Ministerio" en `empresa/formularios.php`
+- Muestra formularios asignados (pendiente/borrador/enviado) con acciones Responder/Continuar/Ver
+- Botón "← Volver a mis formularios" en `formulario_dinamico.php`
+
+#### Métricas empresa (`mis-datos.php`)
+- Nueva página con Chart.js: empleados (línea), género (donut), consumos (barras), capacidad (barras), producción (tabla), comercio exterior (cards), CO₂ (línea)
+- Solo muestra datos de declaraciones enviadas/aprobadas
+- Link "Mis datos" en sidebar empresa
+
+#### Config métricas ministerio (`empresa-metricas.php`)
+- Nueva página en panel ministerio (sidebar: Contenido del sitio → Métricas empresa)
+- 9 checkboxes para elegir qué bloques ve cada empresa
+- Guardado en `configuracion_sitio` — mismo patrón que estadísticas públicas
 
 *Este archivo se actualiza en cada sesión de trabajo. Usarlo como punto de entrada en nuevos chats.*

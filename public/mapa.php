@@ -154,6 +154,17 @@ require_once BASEPATH . '/includes/header.php';
         </div>
 
         <div class="filter-section py-2">
+            <h6 class="mb-0 mb-2"><i class="bi bi-map me-1"></i>Lotes</h6>
+            <div class="d-flex gap-1 flex-wrap">
+                <button id="btnToggleLotes" class="btn btn-outline-secondary btn-sm" title="Mostrar/ocultar lotes">
+                    <i class="bi bi-layers me-1"></i>Lotes
+                </button>
+                <button id="btnModoInversor" class="btn btn-outline-primary btn-sm" title="Resaltar lotes libres">
+                    <i class="bi bi-toggles me-1"></i>Libres
+                </button>
+            </div>
+        </div>
+        <div class="filter-section py-2">
             <h6 class="mb-0"><i class="bi bi-building me-1"></i>Empresas &nbsp;<span class="badge bg-primary rounded-pill" style="font-size:.68rem;" id="countVisible"><?= $total ?></span></h6>
         </div>
 
@@ -268,6 +279,79 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Polígono del Parque Industrial El Pantanillo (OSM way/37355935)
     ParqueLeaflet.addParquePolygon(map);
+
+    // ── Capa de lotes ────────────────────────────────────────────
+    var LOTE_COLORES = { disponible: '#198754', ocupado: '#dc3545', reservado: '#fd7e14' };
+    var lotesLayer = L.layerGroup().addTo(map);
+    var modoInversor = false;
+
+    function geoJsonToLeaflet(coords) {
+        return coords.map(function (c) { return [c[1], c[0]]; });
+    }
+
+    function renderLotes(lotes) {
+        lotesLayer.clearLayers();
+        lotes.forEach(function (lote) {
+            if (!lote.geometria_terreno || !lote.geometria_terreno.coordinates) return;
+            var coords = lote.geometria_terreno.coordinates[0];
+            var latLngs = geoJsonToLeaflet(coords.slice(0, -1));
+            var esLibre = !lote.empresa_id;
+            var color = modoInversor
+                ? (esLibre ? '#0d6efd' : 'rgba(100,100,100,0.4)')
+                : (LOTE_COLORES[lote.estado] || '#6c757d');
+            var opacity = modoInversor && !esLibre ? 0.2 : 0.7;
+
+            var poly = L.polygon(latLngs, {
+                color: color, weight: 2,
+                fillColor: color, fillOpacity: modoInversor && !esLibre ? 0.05 : 0.22
+            });
+
+            var popupContent = '<div style="min-width:170px;font-family:inherit;">' +
+                '<div style="font-weight:700;font-size:.9rem;color:#1a5276;">Lote ' + lote.numero_lote + '</div>' +
+                (lote.sector ? '<div style="font-size:.78rem;color:#64748b;">Sector: ' + lote.sector + '</div>' : '') +
+                (lote.superficie_m2 ? '<div style="font-size:.78rem;color:#64748b;">Sup: ' + parseFloat(lote.superficie_m2).toLocaleString('es-AR') + ' m²</div>' : '') +
+                '<div style="margin-top:5px;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:.75rem;font-weight:600;color:#fff;background:' + (LOTE_COLORES[lote.estado] || '#6c757d') + ';">' + lote.estado.charAt(0).toUpperCase() + lote.estado.slice(1) + '</span></div>' +
+                (lote.propietario_nombre ? '<div style="margin-top:5px;font-size:.8rem;"><i class="bi bi-building" style="margin-right:3px;"></i>' + lote.propietario_nombre + '</div>' : '') +
+                '</div>';
+
+            poly.bindPopup(popupContent, { maxWidth: 220 });
+            lotesLayer.addLayer(poly);
+        });
+    }
+
+    var lotesData = [];
+    fetch('<?= rtrim(PUBLIC_URL, '/') ?>/api/lotes/listar_publico.php')
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            if (res.status === 'ok') {
+                lotesData = res.data;
+                renderLotes(lotesData);
+            }
+        })
+        .catch(function () { /* sin lotes no es error crítico */ });
+
+    // Toggle modo inversor (resalta lotes libres)
+    var btnInversor = document.getElementById('btnModoInversor');
+    if (btnInversor) {
+        btnInversor.addEventListener('click', function () {
+            modoInversor = !modoInversor;
+            this.classList.toggle('btn-primary', modoInversor);
+            this.classList.toggle('btn-outline-primary', !modoInversor);
+            this.title = modoInversor ? 'Modo inversor activo (azul = libre)' : 'Activar modo inversor';
+            renderLotes(lotesData);
+        });
+    }
+    // Toggle visibilidad de lotes
+    var btnToggleLotes = document.getElementById('btnToggleLotes');
+    if (btnToggleLotes) {
+        var lotesVisible = true;
+        btnToggleLotes.addEventListener('click', function () {
+            lotesVisible = !lotesVisible;
+            if (lotesVisible) { lotesLayer.addTo(map); } else { map.removeLayer(lotesLayer); }
+            this.classList.toggle('btn-outline-secondary', lotesVisible);
+            this.classList.toggle('btn-secondary', !lotesVisible);
+        });
+    }
 
     // Colorear dots de la lista y construir leyenda
     const rubrosSeen = {};
